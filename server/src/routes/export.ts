@@ -19,7 +19,7 @@ const ExportBody = z.object({
 
 interface Row {
   account_id: string | null; client: string; grp: string; resource: string; host: string; resource_notes: string;
-  role: string | null; username: string | null; pass_enc: string | null; account_notes: string | null;
+  role: string | null; username: string | null; pass_enc: string | null; account_notes: string | null; label: string | null;
   updated_at: string | null; updated_by: string | null; pass_changed_at: string | null;
 }
 
@@ -38,7 +38,7 @@ export async function exportRoutes(app: FastifyInstance) {
 
     const rows = await q<Row>(
       `select a.id as account_id, c.name as client, g.name as grp, r.name as resource, r.host, r.notes as resource_notes,
-              a.role, a.username, a.pass_enc, a.notes as account_notes,
+              a.role, a.username, a.pass_enc, a.notes as account_notes, l.name as label,
               coalesce(a.updated_at, r.updated_at) as updated_at,
               coalesce(nullif(uu.name, ''), uu.username, nullif(ur.name, ''), ur.username) as updated_by,
               a.pass_changed_at
@@ -46,6 +46,7 @@ export async function exportRoutes(app: FastifyInstance) {
          join clients c on c.id = r.client_id
          join groups g on g.id = r.group_id
          left join accounts a on a.resource_id = r.id
+         left join labels l on l.id = a.label_id
          left join users uu on uu.id = a.updated_by
          left join users ur on ur.id = r.updated_by
         where r.org_id = $1
@@ -69,6 +70,7 @@ export async function exportRoutes(app: FastifyInstance) {
       { header: 'Rol', key: 'role', width: 16 },
       { header: 'Usuario', key: 'username', width: 28 },
       ...(dek ? [{ header: 'Contraseña', key: 'password', width: 26 }] : []),
+      { header: 'Etiqueta', key: 'label', width: 22 },
       { header: 'Notas', key: 'notes', width: 34 },
       { header: 'Modificado', key: 'updated', width: 18 },
       { header: 'Modificado por', key: 'by', width: 20 },
@@ -89,7 +91,7 @@ export async function exportRoutes(app: FastifyInstance) {
       if (r.account_id) accounts++;
       ws.addRow({
         client: r.client, grp: r.grp, resource: r.resource, host: r.host,
-        role: r.role ?? '', username: r.username ?? '', password,
+        role: r.role ?? '', username: r.username ?? '', password, label: r.label ?? '',
         notes: [r.account_notes, !r.account_id ? r.resource_notes : ''].filter(Boolean).join(' · '),
         updated: r.updated_at ? new Date(r.updated_at) : null,
         by: r.updated_by ?? '',

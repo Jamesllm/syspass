@@ -2,6 +2,17 @@
 
 Cada versión publicada toma sus notas de este archivo. La app las muestra en el modal de novedades.
 
+## 1.5.0 — 2026-12-02
+
+### Nuevo
+- Etiquetas en las cuentas, en su propia columna: «Contraseña incorrecta» (en rojo), «Por cambiar», «Por verificar» y «Verificada»
+- Las etiquetas de prioridad resaltan la cuenta y la ponen primero en Revisión
+- Crea, edita o borra etiquetas con su color en «Grupos y etiquetas»
+- El buscador encuentra cuentas por su etiqueta, y la etiqueta sale en el Excel y en el historial de la cuenta
+
+### Cambios
+- En Revisión, «Cambiar» abre directamente la cuenta en lugar de todo el recurso
+
 ## 1.4.4 — 2026-11-27
 
 ### Nuevo

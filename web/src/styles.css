@@ -381,11 +381,34 @@ h1 > .client-dot { width: 12px; height: 12px; margin-right: 12px; top: -3px; }
 
 .accounts { border-top: 1px solid var(--line); }
 .acc {
-  display: grid; grid-template-columns: 132px minmax(160px, 1.1fr) minmax(220px, 1.4fr) 140px;
-  grid-template-areas: 'role user pass meta' '. notes notes notes';
+  display: grid; grid-template-columns: 132px minmax(150px, 1.1fr) minmax(200px, 1.3fr) 168px 140px;
+  grid-template-areas: 'role user pass label meta' '. notes notes notes notes';
   align-items: center; column-gap: 16px; min-height: 44px; padding: 4px 12px 4px 20px;
 }
 .acc + .acc { border-top: 1px solid var(--line); }
+/* Cuenta con etiqueta de prioridad: fondo suave del color de la etiqueta */
+.acc.prio { background: color-mix(in srgb, var(--label) 7%, transparent); }
+.accounts:last-child > .acc.prio:last-child { border-radius: 0 0 11px 11px; }
+.acc-label { grid-area: label; min-width: 0; display: flex; }
+
+/* Etiqueta: rellena si es prioridad, suave si no, discreta si falta ponerla */
+.label-pill {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 24px; padding: 0 9px;
+  border-radius: 6px; border: 1px solid transparent; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap;
+}
+.label-pill .txt { overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
+.label-pill svg { flex: none; }
+.label-pill.solid { background: var(--label); color: var(--label-ink); }
+.label-pill.soft {
+  background: color-mix(in srgb, var(--label) 14%, transparent); color: color-mix(in srgb, var(--label) 55%, var(--ink));
+  border-color: color-mix(in srgb, var(--label) 30%, transparent);
+}
+.label-pill.unset { font-weight: 400; color: var(--ink-3); border: 1px dashed var(--line-2); }
+.label-pill.unset:hover { color: var(--ink); border-color: var(--ink-3); }
+.label-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 13px; }
+.label-pill select option { color: var(--ink); background: var(--card); }
+.label-pill.pick:focus-within { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent); }
+
 .acc-role { grid-area: role; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acc-user { grid-area: user; display: flex; align-items: center; gap: 2px; min-width: 0; }
 .acc-pass { grid-area: pass; display: flex; align-items: center; gap: 2px; min-width: 0; }
@@ -425,6 +448,7 @@ h1 > .client-dot { width: 12px; height: 12px; margin-right: 12px; top: -3px; }
 .panel-foot .grow { text-align: left; }
 .panel-pad { padding: 0 20px 20px; }
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 32px; }
+.stats:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; box-shadow: var(--shadow-sm); }
 .stat span { font-size: 13px; color: var(--ink-2); }
 .stat strong { display: block; margin-top: 8px; font: 500 28px/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -446,7 +470,7 @@ h1 > .client-dot { width: 12px; height: 12px; margin-right: 12px; top: -3px; }
 .issue .what { min-width: 0; }
 .issue .what strong { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .issue .what span { font-size: 12px; color: var(--ink-3); }
-.issue .tags { display: flex; gap: 12px; font-size: 12px; }
+.issue .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 
 /* ── Tabla de datos ─────────────────────────────── */
 table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -669,6 +693,8 @@ code.cmd { display: block; padding: 8px 12px; border-radius: 8px; background: va
 .group-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; min-height: 52px; padding: 4px 8px 4px 20px; border-top: 1px solid var(--line); }
 .group-list li:first-child { border-top: 0; }
 .group-list .name { font-weight: 500; }
+.group-list.labels li { grid-template-columns: minmax(0, 1fr) auto auto auto; }
+.groups-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
 .led-lg { width: 10px; height: 10px; border-radius: 50%; }
 .swatch.small { width: 28px; height: 28px; border-radius: 50%; }
 
@@ -697,11 +723,15 @@ code.cmd { display: block; padding: 8px 12px; border-radius: 8px; background: va
 .pw-export .small { color: var(--ink-2); }
 
 /* ── Pantallas medianas ─────────────────────────────── */
+@media (max-width: 1280px) {
+  .acc { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'role user pass' '. meta label' '. notes notes'; }
+  .acc-meta { flex-flow: row wrap; gap: 0 12px; justify-content: flex-start; text-align: left; padding-bottom: 6px; }
+  .acc-label { padding-bottom: 6px; }
+}
 @media (max-width: 1100px) {
-  .acc { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'role user pass' '. meta meta' '. notes notes'; }
-  .acc-meta { flex-direction: row; gap: 12px; justify-content: flex-start; text-align: left; padding-bottom: 6px; }
-  .review-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-grid, .settings-grid, .groups-grid { grid-template-columns: minmax(0, 1fr); }
+  .stats, .stats:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats:has(> :nth-child(5)) > .lead { grid-column: 1 / -1; }
   /* Sin espacio para el texto: "Agregar cuenta" de la cabecera queda solo con el ícono */
   .head-btn { width: 28px; padding: 0; justify-content: center; }
   .head-btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -780,9 +810,13 @@ code.cmd { display: block; padding: 8px 12px; border-radius: 8px; background: va
   /* Cuenta: rol y avisos arriba, usuario y contraseña en filas propias con botones táctiles */
   .acc {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'role meta' 'user user' 'pass pass' 'notes notes';
+    grid-template-areas: 'label label' 'role meta' 'user user' 'pass pass' 'notes notes';
     row-gap: 0; padding: 10px 4px 8px 16px;
   }
+  /* En el móvil solo se ve si está puesta; se pone desde el lápiz de la cuenta */
+  .acc-label { padding: 0 12px 8px 0; }
+  .acc-label.none { display: none; }
+  .label-pill { height: 28px; }
   .acc-role { font-size: 12px; line-height: 16px; }
   .acc-meta { flex-direction: row; gap: 8px; padding: 0 12px 0 0; }
   .acc-meta { flex-wrap: wrap; }

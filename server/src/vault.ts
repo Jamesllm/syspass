@@ -28,6 +28,21 @@ export async function seedGroups(db: Db, orgId: string) {
   }
 }
 
+/** Etiquetas con las que empieza cada empresa (se editan en Grupos y etiquetas) */
+export const DEFAULT_LABELS = [
+  { name: 'Contraseña incorrecta', color: '#dc2626', priority: true },
+  { name: 'Por cambiar', color: '#c2410c', priority: true },
+  { name: 'Por verificar', color: '#c08a2e', priority: true },
+  { name: 'Verificada', color: '#3f9c5a', priority: false },
+];
+
+export async function seedLabels(db: Db, orgId: string) {
+  for (const [i, l] of DEFAULT_LABELS.entries()) {
+    await q('insert into labels (org_id, name, color, priority, position) values ($1, $2, $3, $4, $5)',
+      [orgId, l.name, l.color, l.priority, i + 1], db);
+  }
+}
+
 export const AccountInput = z.object({
   id: z.uuid().optional(),
   role: z.string().trim().max(60).default(''),
@@ -107,6 +122,20 @@ export async function updateAccount(db: Db, actor: Actor, prev: StoredAccount, a
   }
   if (position !== undefined) await q('update accounts set position = $2 where id = $1 and position <> $2', [prev.id, position], db);
   return { changed: changes.length > 0, passwordChanged };
+}
+
+/** Pone o quita la etiqueta. No cuenta como modificación de la cuenta, pero queda en su historial. */
+export async function setAccountLabel(db: Db, actor: Actor, account: { id: string; resource_id: string }, labelId: string | null) {
+  let name = '';
+  if (labelId) {
+    const [l] = await q<{ name: string }>('select name from labels where id = $1 and org_id = $2', [labelId, actor.orgId], db);
+    if (!l) throw new HttpError(400, 'La etiqueta no existe');
+    name = l.name;
+  }
+  const rows = await q('update accounts set label_id = $2 where id = $1 and label_id is distinct from $2::uuid returning id', [account.id, labelId], db);
+  if (!rows.length) return { changed: false, name };
+  await recordEvent(db, actor, account.id, account.resource_id, labelId ? 'label' : 'label.clear', name);
+  return { changed: true, name };
 }
 
 export async function deleteAccount(db: Db, actor: Actor, prev: StoredAccount) {

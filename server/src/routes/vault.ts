@@ -6,7 +6,7 @@ import { orgKey, unseal } from '../crypto.js';
 import { q, tx } from '../db.js';
 import { can, requirePerm } from '../permissions.js';
 import {
-  AccountInput, ResourceInput, deleteAccount, insertAccount, resourceClient, saveResource, storedAccount, updateAccount,
+  AccountInput, ResourceInput, deleteAccount, insertAccount, resourceClient, saveResource, setAccountLabel, storedAccount, updateAccount,
 } from '../vault.js';
 
 const Id = z.object({ id: z.uuid() });
@@ -19,7 +19,14 @@ const GroupInput = z.object({
   name: z.string().trim().min(1, 'Escribe un nombre').max(60),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color inválido').default('#8a8a8a'),
 });
+const LabelInput = z.object({
+  name: z.string().trim().min(1, 'Escribe un nombre').max(40),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Color no válido').transform((c) => c.toLowerCase()),
+  priority: z.boolean().default(false),
+});
 const Reveal = z.object({ purpose: z.enum(['ver', 'copiar']).default('ver') });
+/** labelId undefined = no tocar la etiqueta */
+const EditAccount = AccountInput.extend({ labelId: z.uuid().nullable().optional() });
 const AddAccounts = z.object({ accounts: z.array(AccountInput).min(1).max(500) });
 
 const uniqueViolation = (e: unknown) => (e as { code?: string })?.code === '23505';
@@ -30,6 +37,8 @@ const EVENT_TEXT: Record<string, string> = {
   username: 'cambió el usuario',
   role: 'cambió el rol',
   notes: 'editó la nota',
+  label: 'puso la etiqueta',
+  'label.clear': 'quitó la etiqueta',
   deleted: 'eliminó la cuenta',
   'password.view': 'vio la contraseña',
   'password.copy': 'copió la contraseña',
@@ -51,6 +60,10 @@ export async function vaultRoutes(app: FastifyInstance) {
       `select g.id, g.name, g.color, g.position,
               (select count(*)::int from resources r where r.group_id = g.id) as "resourceCount"
          from groups g where g.org_id = $1 order by g.position, lower(g.name)`, [u.orgId]);
+    const labels = await q(
+      `select l.id, l.name, l.color, l.priority, l.position,
+              (select count(*)::int from accounts a where a.label_id = l.id) as "accountCount"
+         from labels l where l.org_id = $1 order by l.position, lower(l.name)`, [u.orgId]);
     const resources = await q<{ id: string }>(
       `select r.id, r.client_id as "clientId", r.group_id as "groupId", r.name, r.host, r.notes, r.updated_at as "updatedAt",
               r.account_sort as "accountSort",
@@ -59,7 +72,7 @@ export async function vaultRoutes(app: FastifyInstance) {
         where r.org_id = $1 and ($2::uuid[] is null or r.client_id = any($2))
         order by lower(r.name)`, [u.orgId, ids, showWho]);
     const accounts = await q<{ resourceId: string; fp: string | null }>(
-      `select a.id, a.resource_id as "resourceId", a.role, a.username, a.notes, a.strength,
+      `select a.id, a.resource_id as "resourceId", a.role, a.username, a.notes, a.strength, a.label_id as "labelId",
               a.pass_enc is not null as "hasPassword", a.pass_changed_at as "passwordChangedAt",
               a.created_at as "createdAt", a.updated_at as "updatedAt",
               case when $3 then coalesce(nullif(uu.name, ''), uu.username) end as "updatedBy",
@@ -83,7 +96,7 @@ export async function vaultRoutes(app: FastifyInstance) {
       list.push({ ...a, reusedCount: fp ? reused.get(fp) ?? 0 : 0 });
       byResource.set(a.resourceId, list);
     }
-    return { clients, groups, resources: resources.map((r) => ({ ...r, accounts: byResource.get(r.id) ?? [] })) };
+    return { clients, groups, labels, resources: resources.map((r) => ({ ...r, accounts: byResource.get(r.id) ?? [] })) };
   });
 
   /** Descifra una contraseña y deja constancia en la auditoría. */
@@ -198,7 +211,7 @@ export async function vaultRoutes(app: FastifyInstance) {
     const u = requireUser(req);
     requirePerm(u, 'resources.edit');
     const { id } = Id.parse(req.params);
-    const input = AccountInput.parse(req.body);
+    const { labelId, ...input } = EditAccount.parse(req.body);
     const prev = await storedAccount(id, u.orgId);
     await assertClientAccess(u, prev.client_id);
     const r = await tx(async (db) => {
@@ -209,9 +222,33 @@ export async function vaultRoutes(app: FastifyInstance) {
           type: 'account', id, summary: `${prev.resource_name} · ${input.username || prev.username || 'cuenta'}${out.passwordChanged ? ' · contraseña cambiada' : ''}`,
         }, db);
       }
-      return out;
+      const label = labelId === undefined ? null : await setAccountLabel(db, u, prev, labelId);
+      if (label?.changed) {
+        await audit(req, 'account.label', {
+          type: 'account', id, summary: `${prev.resource_name} · ${input.username || prev.username || 'cuenta'} · ${label.name || 'sin etiqueta'}`,
+        }, db);
+      }
+      return { changed: out.changed || !!label?.changed };
     });
     return { id, changed: r.changed };
+  });
+
+  /** Etiqueta de la cuenta (null = sin etiqueta) */
+  app.put('/api/accounts/:id/label', async (req) => {
+    const u = requireUser(req);
+    requirePerm(u, 'resources.edit');
+    const { id } = Id.parse(req.params);
+    const { labelId } = z.object({ labelId: z.uuid().nullable() }).parse(req.body);
+    const prev = await storedAccount(id, u.orgId);
+    await assertClientAccess(u, prev.client_id);
+    await tx(async (db) => {
+      const r = await setAccountLabel(db, u, prev, labelId);
+      if (!r.changed) return;
+      await audit(req, 'account.label', {
+        type: 'account', id, summary: `${prev.resource_name} · ${prev.username || prev.role || 'cuenta'} · ${r.name || 'sin etiqueta'}`,
+      }, db);
+    });
+    return { id, labelId };
   });
 
   app.delete('/api/accounts/:id', async (req) => {
@@ -302,6 +339,53 @@ export async function vaultRoutes(app: FastifyInstance) {
       await q('delete from groups where id = $1 and org_id = $2', [id, u.orgId], db);
       await audit(req, 'group.delete', { type: 'group', id, summary: `${g.name}${g.n ? ` · ${g.n} recurso(s) movido(s)` : ''}` }, db);
     });
+    return { ok: true };
+  });
+
+  /* ── Etiquetas de las cuentas ── */
+
+  app.post('/api/labels', async (req) => {
+    const u = requireUser(req);
+    requirePerm(u, 'groups.manage');
+    const input = LabelInput.parse(req.body);
+    try {
+      const [l] = await q<{ id: string }>(
+        `insert into labels (org_id, name, color, priority, position)
+         values ($1, $2, $3, $4, (select coalesce(max(position), 0) + 1 from labels where org_id = $1)) returning id`,
+        [u.orgId, input.name, input.color, input.priority]);
+      await audit(req, 'label.create', { type: 'label', id: l.id, summary: input.name });
+      return l;
+    } catch (e) {
+      if (uniqueViolation(e)) throw new HttpError(409, 'Ya existe una etiqueta con ese nombre');
+      throw e;
+    }
+  });
+
+  app.put('/api/labels/:id', async (req) => {
+    const u = requireUser(req);
+    requirePerm(u, 'groups.manage');
+    const { id } = Id.parse(req.params);
+    const input = LabelInput.parse(req.body);
+    try {
+      const rows = await q('update labels set name = $3, color = $4, priority = $5 where id = $1 and org_id = $2 returning id',
+        [id, u.orgId, input.name, input.color, input.priority]);
+      if (!rows.length) throw new HttpError(404, 'Etiqueta no encontrada');
+    } catch (e) {
+      if (uniqueViolation(e)) throw new HttpError(409, 'Ya existe una etiqueta con ese nombre');
+      throw e;
+    }
+    await audit(req, 'label.update', { type: 'label', id, summary: input.name });
+    return { id };
+  });
+
+  /** Borrar una etiqueta: las cuentas que la tenían quedan sin etiqueta */
+  app.delete('/api/labels/:id', async (req) => {
+    const u = requireUser(req);
+    requirePerm(u, 'groups.manage');
+    const { id } = Id.parse(req.params);
+    const [l] = await q<{ name: string }>('delete from labels where id = $1 and org_id = $2 returning name', [id, u.orgId]);
+    if (!l) throw new HttpError(404, 'Etiqueta no encontrada');
+    await audit(req, 'label.delete', { type: 'label', id, summary: l.name });
     return { ok: true };
   });
 

@@ -139,10 +139,11 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
     for (const r of vault?.resources ?? []) m.set(r.clientId, (m.get(r.clientId) ?? 0) + 1);
     return m;
   }, [vault]);
-  const issueCount = useMemo(
-    () => (vault?.resources ?? []).reduce((n, r) => n + r.accounts.filter((a) => accountIssues(a).any).length, 0),
-    [vault],
-  );
+  const issueCount = useMemo(() => {
+    const priority = new Set((vault?.labels ?? []).filter((l) => l.priority).map((l) => l.id));
+    return (vault?.resources ?? []).reduce(
+      (n, r) => n + r.accounts.filter((a) => accountIssues(a).any || (!!a.labelId && priority.has(a.labelId))).length, 0);
+  }, [vault]);
 
   const go = (v: View) => { setView(v); window.scrollTo({ top: 0 }); };
   const currentClientId = view.kind === 'vault' && view.clientId !== 'all' ? view.clientId : null;
@@ -181,9 +182,10 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
               onEditAccount={(account, resource) => setAccountModal({ account, resource })}
               onAddAccounts={setAddingTo}
               onExport={setExportScope}
+              onChanged={load}
             />
           )}
-          {view.kind === 'review' && <ReviewView vault={vault} user={user} onEdit={setEditing} />}
+          {view.kind === 'review' && <ReviewView vault={vault} user={user} onChanged={load} onEditAccount={(account, resource) => setAccountModal({ account, resource })} />}
           {view.kind === 'users' && isAdmin && <UsersView clients={vault.clients} meId={user.id} />}
           {view.kind === 'audit' && isAdmin && <AuditView />}
           {view.kind === 'import' && can(user, 'import') && <ImportView onImported={load} />}
@@ -224,6 +226,7 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
           key={accountModal.account.id}
           account={accountModal.account}
           resource={accountModal.resource}
+          labels={vault?.labels ?? []}
           user={user}
           onClose={() => setAccountModal(null)}
           onSaved={() => { setAccountModal(null); load(); }}

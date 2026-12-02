@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { newWrappedOrgKey } from './crypto.js';
 import { q, type Db } from './db.js';
-import { seedGroups } from './vault.js';
+import { seedGroups, seedLabels } from './vault.js';
 
 /** Códigos que no puede usar una empresa */
 const RESERVED = new Set(['syspass', 'admin', 'api', 'www', 'app', 'registro', 'login', 'soporte', 'support', 'root', 'system', 'platform']);
@@ -29,6 +29,7 @@ export async function createOrg(db: Db, input: { slug: string; name: string; isP
     [id, input.slug, input.name, input.isPlatform ?? false, newWrappedOrgKey(id)], db,
   );
   await seedGroups(db, id);
+  await seedLabels(db, id);
   return id;
 }
 

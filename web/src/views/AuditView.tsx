@@ -9,6 +9,9 @@ const ACTION_LABEL: Record<string, string> = {
   'login': 'Inicio de sesión', 'login.fail': 'Intento fallido', 'password.view': 'Vio contraseña', 'password.copy': 'Copió contraseña',
   'resource.create': 'Creó recurso', 'resource.update': 'Editó recurso', 'resource.delete': 'Eliminó recurso',
   'client.create': 'Creó cliente', 'client.update': 'Editó cliente', 'client.delete': 'Eliminó cliente',
+  'account.label': 'Etiquetó cuenta', 'label.create': 'Creó etiqueta', 'label.update': 'Editó etiqueta', 'label.delete': 'Eliminó etiqueta',
+  'group.create': 'Creó grupo', 'group.update': 'Editó grupo', 'group.delete': 'Eliminó grupo',
+  'export': 'Exportó a Excel', 'export.passwords': 'Exportó con contraseñas',
   'user.create': 'Creó usuario', 'user.update': 'Editó usuario', 'user.password': 'Cambió su contraseña', 'import.txt': 'Importó archivo',
 };
 

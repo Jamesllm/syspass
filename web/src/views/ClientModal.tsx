@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Button, Confirm, Field, FormError, Input, Modal, useToast } from '../components';
+import { Button, ColorPicker, Confirm, Field, FormError, Input, Modal, useToast } from '../components';
 import { useAction } from '../hooks';
 import { api } from '../lib/api';
-import { cx } from '../lib/format';
 import { GROUP_COLORS, type Client } from '../lib/types';
 
 export function ClientModal({ client, resourceCount, onClose, onSaved }: {
@@ -17,7 +16,6 @@ export function ClientModal({ client, resourceCount, onClose, onSaved }: {
   const [notes, setNotes] = useState(client?.notes ?? '');
   const [color, setColor] = useState<string | null>(client?.color?.toLowerCase() ?? null);
   const [confirm, setConfirm] = useState(false);
-  const custom = !!color && !GROUP_COLORS.includes(color);
 
   function save(e: FormEvent) {
     e.preventDefault();
@@ -61,23 +59,8 @@ export function ClientModal({ client, resourceCount, onClose, onSaved }: {
         <Field label="Notas">
           <Input maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Contacto, sede, contrato…" />
         </Field>
-        <div className="field">
-          <span>Color</span>
-          <div className="swatches" role="radiogroup" aria-label="Color del cliente">
-            <button type="button" role="radio" aria-checked={!color} title="Sin color"
-              className={cx('swatch small none', !color && 'on')} onClick={() => setColor(null)}>
-              <span className="sr">Sin color</span>
-            </button>
-            {GROUP_COLORS.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={c}
-                className={cx('swatch small', color === c && 'on')} style={{ background: c }} onClick={() => setColor(c)} />
-            ))}
-            <label className={cx('swatch small custom', custom && 'on')} title="Otro color" style={custom ? { background: color! } : undefined}>
-              <input type="color" value={color ?? '#4f86c6'} onChange={(e) => setColor(e.target.value)} aria-label="Elegir otro color" />
-            </label>
-          </div>
-          <small className="hint">Se ve en el menú y en el borde de sus recursos para distinguirlo</small>
-        </div>
+        <ColorPicker label="Color" value={color} colors={GROUP_COLORS} onChange={setColor} allowNone allowCustom
+          hint="Se ve en el menú y en los recursos del cliente para distinguirlo" />
         <FormError>{error}</FormError>
         <div className="modal-actions">
           {client && <Button variant="danger" className="push-left" onClick={() => setConfirm(true)}>Eliminar</Button>}

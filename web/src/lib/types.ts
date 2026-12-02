@@ -12,7 +12,7 @@ export const PERMISSIONS: { key: Permission; label: string; hint: string }[] = [
   { key: 'resources.create', label: 'Crear', hint: 'Recursos y cuentas nuevas' },
   { key: 'resources.edit', label: 'Editar', hint: 'Datos, usuarios y contraseñas' },
   { key: 'resources.delete', label: 'Eliminar', hint: 'Recursos y cuentas' },
-  { key: 'groups.manage', label: 'Administrar grupos', hint: 'Crear, renombrar y borrar grupos' },
+  { key: 'groups.manage', label: 'Administrar grupos y etiquetas', hint: 'Crear, renombrar y borrar' },
   { key: 'export', label: 'Exportar a Excel', hint: 'Sin contraseñas' },
   { key: 'export.passwords', label: 'Exportar con contraseñas', hint: 'Queda en la auditoría' },
   { key: 'import', label: 'Importar', hint: 'Desde un archivo de texto, en sus clientes' },
@@ -52,6 +52,17 @@ export interface Group {
   resourceCount: number;
 }
 
+/** Etiqueta que se pone a una cuenta, p. ej. "Contraseña incorrecta" */
+export interface Label {
+  id: string;
+  name: string;
+  color: string;
+  /** Hay que cambiarla o verificarla: se resalta y sale primero en Revisión */
+  priority: boolean;
+  position: number;
+  accountCount: number;
+}
+
 export interface Account {
   id: string;
   resourceId: string;
@@ -66,6 +77,7 @@ export interface Account {
   /** Solo llega a quien puede ver el historial */
   updatedBy: string | null;
   reusedCount: number;
+  labelId: string | null;
 }
 
 /** Orden de las cuentas de un recurso (se guarda en el servidor) */
@@ -107,6 +119,7 @@ export interface Resource {
 export interface Vault {
   clients: Client[];
   groups: Group[];
+  labels: Label[];
   resources: Resource[];
 }
 
@@ -138,6 +151,9 @@ export const TYPES: { id: ResourceType; label: string; led: string }[] = [
   { id: 'otro', label: 'Otro', led: '#8a8a8a' },
 ];
 export const typeInfo = (t: ResourceType) => TYPES.find((x) => x.id === t) ?? TYPES[TYPES.length - 1];
+
+/** Colores de las etiquetas: los de atención primero */
+export const LABEL_COLORS = ['#dc2626', '#c2410c', '#c08a2e', '#3f9c5a', '#3aa39a', '#4f86c6', '#6f7fd6', '#b6648f', '#8a8a8a'];
 
 /** Colores para los LED de los grupos */
 export const GROUP_COLORS = ['#4f86c6', '#3aa39a', '#c08a2e', '#8b96a5', '#d0613f', '#6f7fd6', '#b6648f', '#3f9c5a', '#a6723d', '#5f9ea0', '#8a8a8a', '#c2410c'];

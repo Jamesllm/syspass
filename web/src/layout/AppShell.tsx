@@ -83,7 +83,7 @@ export function AppShell({ user, org, mode, version, updateAvailable, onOpenAbou
 
   // Cada opción aparece según los permisos del usuario
   const adminItems: NavItemProps[] = [
-    ...(can(user, 'groups.manage') ? [{ icon: FolderTree, label: 'Grupos', active: is('groups'), onClick: () => onNavigate({ kind: 'groups' }) }] : []),
+    ...(can(user, 'groups.manage') ? [{ icon: FolderTree, label: 'Grupos y etiquetas', active: is('groups'), onClick: () => onNavigate({ kind: 'groups' }) }] : []),
     ...(isAdmin ? [
       { icon: Users, label: 'Usuarios', active: is('users'), onClick: () => onNavigate({ kind: 'users' }) },
       { icon: ScrollText, label: 'Auditoría', active: is('audit'), onClick: () => onNavigate({ kind: 'audit' }) },

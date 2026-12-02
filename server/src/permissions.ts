@@ -35,7 +35,7 @@ const MESSAGES: Record<Permission, string> = {
   'resources.create': 'No tienes permiso para crear recursos o cuentas',
   'resources.edit': 'No tienes permiso para editar',
   'resources.delete': 'No tienes permiso para eliminar',
-  'groups.manage': 'No tienes permiso para administrar grupos',
+  'groups.manage': 'No tienes permiso para administrar grupos y etiquetas',
   export: 'No tienes permiso para exportar',
   'export.passwords': 'No tienes permiso para exportar contraseñas',
   import: 'No tienes permiso para importar',

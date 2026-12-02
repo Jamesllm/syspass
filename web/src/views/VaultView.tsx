@@ -6,18 +6,19 @@ import {
 } from '../components';
 import { useHotkey, useIsMobile } from '../hooks';
 import { api, errorText } from '../lib/api';
-import { clientVars } from '../lib/brand';
+import { clientVars, labelVars } from '../lib/brand';
 import { copyToClipboard } from '../lib/clipboard';
 import { ago, cx, fmtDate, norm, plural } from '../lib/format';
 import {
-  ACCOUNT_SORTS, accountIssues, can, sortAccounts, type Account, type AccountSort, type Client, type Group, type Resource, type User, type Vault,
+  ACCOUNT_SORTS, accountIssues, can, sortAccounts, type Account, type AccountSort, type Client, type Group, type Label, type Resource, type User, type Vault,
 } from '../lib/types';
+import { AccountLabel } from './AccountLabel';
 
 /**
  * Busca en un recurso. Cada palabra puede coincidir con el recurso (cliente, grupo, nombre, IP, notas)
  * o con una cuenta. Devuelve las cuentas que coinciden; `all` si el recurso coincide por sí solo.
  */
-function searchResource(r: Resource, terms: string[], client?: Client, group?: Group): { all: true } | { ids: Set<string> } | null {
+function searchResource(r: Resource, terms: string[], labels: Map<string, Label>, client?: Client, group?: Group): { all: true } | { ids: Set<string> } | null {
   if (!terms.length) return { all: true };
   const own = norm([client?.name, group?.name, r.name, r.host, r.notes].join(' '));
   const pending = terms.filter((t) => !own.includes(t));
@@ -25,7 +26,7 @@ function searchResource(r: Resource, terms: string[], client?: Client, group?: G
   const ids = new Set(
     r.accounts
       .filter((a) => {
-        const text = norm([a.role, a.username, a.notes].join(' '));
+        const text = norm([a.role, a.username, a.notes, a.labelId && labels.get(a.labelId)?.name].join(' '));
         return pending.every((t) => text.includes(t));
       })
       .map((a) => a.id),
@@ -35,7 +36,7 @@ function searchResource(r: Resource, terms: string[], client?: Client, group?: G
 
 export interface ExportScope { clientId?: string; groupId?: string }
 
-export function VaultView({ vault, user, counts, clientId, onSelectClient, onNewClient, onEdit, onEditClient, onEditAccount, onAddAccounts, onExport }: {
+export function VaultView({ vault, user, counts, clientId, onSelectClient, onNewClient, onEdit, onEditClient, onEditAccount, onAddAccounts, onExport, onChanged }: {
   vault: Vault;
   user: User;
   counts: Map<string, number>;
@@ -47,6 +48,7 @@ export function VaultView({ vault, user, counts, clientId, onSelectClient, onNew
   onEditAccount: (a: Account, r: Resource) => void;
   onAddAccounts: (r: Resource) => void;
   onExport: (scope: ExportScope) => void;
+  onChanged: () => void;
 }) {
   const isMobile = useIsMobile();
   const [query, setQuery] = useState('');
@@ -57,6 +59,7 @@ export function VaultView({ vault, user, counts, clientId, onSelectClient, onNew
   const canExport = can(user, 'export');
   const clientsById = useMemo(() => new Map(vault.clients.map((c) => [c.id, c])), [vault.clients]);
   const groupsById = useMemo(() => new Map(vault.groups.map((g) => [g.id, g])), [vault.groups]);
+  const labelsById = useMemo(() => new Map(vault.labels.map((l) => [l.id, l])), [vault.labels]);
   const client = clientId === 'all' ? null : clientsById.get(clientId) ?? null;
 
   useHotkey((e) => e.key === '/' || (e.key === 'k' && (e.ctrlKey || e.metaKey)), () => searchRef.current?.focus());
@@ -65,7 +68,7 @@ export function VaultView({ vault, user, counts, clientId, onSelectClient, onNew
   const terms = norm(query).split(/\s+/).filter(Boolean);
   const hits = new Map<string, Set<string> | null>();
   const matched = scoped.filter((r) => {
-    const hit = searchResource(r, terms, clientsById.get(r.clientId), groupsById.get(r.groupId));
+    const hit = searchResource(r, terms, labelsById, clientsById.get(r.clientId), groupsById.get(r.groupId));
     if (hit) hits.set(r.id, 'ids' in hit ? hit.ids : null);
     return !!hit;
   });
@@ -168,6 +171,7 @@ export function VaultView({ vault, user, counts, clientId, onSelectClient, onNew
             <div className="cards">
               {list.map((r) => (
                 <ResourceCard key={r.id} resource={r} group={groupsById.get(r.groupId)} user={user} only={hits.get(r.id) ?? null} color={c?.color}
+                  labels={vault.labels} onChanged={onChanged}
                   onEdit={() => onEdit(r)} onEditAccount={(a) => onEditAccount(a, r)} onAddAccounts={() => onAddAccounts(r)} />
               ))}
             </div>
@@ -189,10 +193,12 @@ function ClientDot({ color }: { color?: string | null }) {
   return color ? <span className="client-dot" style={{ background: color }} aria-hidden /> : null;
 }
 
-function ResourceCard({ resource: r, group, user, only, color, onEdit, onEditAccount, onAddAccounts }: {
+function ResourceCard({ resource: r, group, user, only, color, labels, onChanged, onEdit, onEditAccount, onAddAccounts }: {
   resource: Resource; group?: Group; user: User;
   /** Color del cliente: borde de la tarjeta y fondo de su cabecera */
   color?: string | null;
+  labels: Label[];
+  onChanged: () => void;
   /** Cuentas que coinciden con la búsqueda; null = todas */
   only: Set<string> | null;
   onEdit: () => void; onEditAccount: (a: Account) => void; onAddAccounts: () => void;
@@ -261,7 +267,7 @@ function ResourceCard({ resource: r, group, user, only, color, onEdit, onEditAcc
       </header>
       {r.notes && <p className="card-notes">{r.notes}</p>}
       {accounts.length > 0 && (
-        <div className="accounts">{accounts.map((a) => <AccountRow key={a.id} account={a} user={user} onEdit={() => onEditAccount(a)} />)}</div>
+        <div className="accounts">{accounts.map((a) => <AccountRow key={a.id} account={a} labels={labels} user={user} onChanged={onChanged} onEdit={() => onEditAccount(a)} />)}</div>
       )}
       {only && (hidden > 0 || showAll) && (
         <div className="acc-filtered">
@@ -281,11 +287,14 @@ function ResourceCard({ resource: r, group, user, only, color, onEdit, onEditAcc
 const revealPassword = (id: string, purpose: 'ver' | 'copiar') =>
   api<{ password: string }>(`/api/accounts/${id}/reveal`, { body: { purpose } }).then((r) => r.password);
 
-function AccountRow({ account: a, user, onEdit }: { account: Account; user: User; onEdit: () => void }) {
+function AccountRow({ account: a, labels, user, onEdit, onChanged }: {
+  account: Account; labels: Label[]; user: User; onEdit: () => void; onChanged: () => void;
+}) {
   const toast = useToast();
   const [shown, setShown] = useState<string | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const issues = accountIssues(a);
+  const label = labels.find((l) => l.id === a.labelId);
   const visible = shown !== null;
   const canView = can(user, 'passwords.view');
   const canCopy = can(user, 'passwords.copy');
@@ -306,7 +315,7 @@ function AccountRow({ account: a, user, onEdit }: { account: Account; user: User
   }
 
   return (
-    <div className="acc">
+    <div className={cx('acc', label?.priority && 'prio')} style={label?.priority ? (labelVars(label.color) as CSSProperties) : undefined}>
       <span className="acc-role" title={a.role}>{a.role || 'Cuenta'}</span>
       <span className="acc-user">
         {a.username ? (
@@ -331,6 +340,9 @@ function AccountRow({ account: a, user, onEdit }: { account: Account; user: User
           </>
         ) : <span className="pw muted">Sin contraseña</span>}
         {canOpen && <IconButton icon={Pencil} label="Editar esta cuenta" onClick={onEdit} className="acc-edit-btn" />}
+      </span>
+      <span className={cx('acc-label', !label && 'none')}>
+        <AccountLabel account={a} labels={labels} canEdit={can(user, 'resources.edit')} onChanged={onChanged} />
       </span>
       <span className="acc-meta">
         {issues.weak && <span className="flag neg">Débil</span>}
