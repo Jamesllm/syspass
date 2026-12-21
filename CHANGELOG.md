@@ -2,6 +2,13 @@
 
 Cada versión publicada toma sus notas de este archivo. La app las muestra en el modal de novedades.
 
+## 1.5.1 — 2026-12-21
+
+### Arreglos
+- Cada página tiene su propia dirección (por ejemplo /revision o /cliente/…): al recargar ya no vuelves al inicio
+- Los botones atrás y adelante del navegador recorren las páginas que visitaste
+- Puedes guardar o compartir el enlace a una página; si no hay sesión, después de entrar te lleva a ella
+
 ## 1.5.0 — 2026-12-02
 
 ### Nuevo
