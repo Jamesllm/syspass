@@ -4,7 +4,7 @@ import { useIdle } from './hooks';
 import { AppShell, type View } from './layout/AppShell';
 import { api, errorText, setUnauthorizedHandler } from './lib/api';
 import { applyAccent, applyTitle } from './lib/brand';
-import { navigate, usePath } from './lib/router';
+import { navigate, pathToView, usePath, viewToPath } from './lib/router';
 import { accountIssues, can, type Account, type AppConfig, type AppMode, type Client, type Org, type Resource, type User, type Vault } from './lib/types';
 import { AccountModal } from './views/AccountModal';
 import { AddAccountsModal } from './views/AddAccountsModal';
@@ -71,8 +71,8 @@ export default function App() {
     setAuth({ status: 'out' });
   }, []);
 
-  // Con sesión iniciada, /registro no aplica
-  useEffect(() => { if (auth.status === 'in' && path !== '/') navigate('/'); }, [auth.status, path]);
+  // Con sesión iniciada, /registro no aplica (las demás rutas son páginas del espacio de trabajo)
+  useEffect(() => { if (auth.status === 'in' && path === '/registro') navigate('/', { replace: true }); }, [auth.status, path]);
 
   if (auth.status === 'loading' || (auth.status === 'out' && !config)) return <div className="loading">Cargando…</div>;
   if (auth.status === 'out') {
@@ -99,7 +99,9 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
 }) {
   const toast = useToast();
   const [vault, setVault] = useState<Vault | null>(null);
-  const [view, setView] = useState<View>({ kind: 'vault', clientId: 'all' });
+  // La página actual vive en la URL: sobrevive a recargas y funciona con atrás/adelante
+  const path = usePath();
+  const view: View = pathToView(path) ?? { kind: 'vault', clientId: 'all' };
   const [editing, setEditing] = useState<Resource | 'new' | null>(null);
   const [newGroupId, setNewGroupId] = useState<string | undefined>();
   const [accountModal, setAccountModal] = useState<{ account: Account; resource: Resource } | null>(null);
@@ -145,7 +147,21 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
       (n, r) => n + r.accounts.filter((a) => accountIssues(a).any || (!!a.labelId && priority.has(a.labelId))).length, 0);
   }, [vault]);
 
-  const go = (v: View) => { setView(v); window.scrollTo({ top: 0 }); };
+  // Ruta inexistente, sin permiso o cliente que ya no existe: volver a la bóveda
+  const allowed = (() => {
+    switch (view.kind) {
+      case 'vault': return view.clientId === 'all' || !vault || vault.clients.some((c) => c.id === view.clientId);
+      case 'review': return true;
+      case 'users': case 'audit': case 'settings': return isAdmin;
+      case 'import': return can(user, 'import');
+      case 'groups': return can(user, 'groups.manage');
+      case 'platform': return isAdmin && org.isPlatform && mode === 'multi';
+    }
+  })();
+  const valid = !!pathToView(path) && allowed;
+  useEffect(() => { if (!valid) navigate('/', { replace: true }); }, [valid]);
+
+  const go = (v: View) => { navigate(viewToPath(v)); window.scrollTo({ top: 0 }); };
   const currentClientId = view.kind === 'vault' && view.clientId !== 'all' ? view.clientId : null;
 
   return (
