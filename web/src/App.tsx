@@ -4,6 +4,7 @@ import { useIdle } from './hooks';
 import { AppShell, type View } from './layout/AppShell';
 import { api, errorText, setUnauthorizedHandler } from './lib/api';
 import { applyAccent, applyTitle } from './lib/brand';
+import { blockScriptedInput, isAutomatedBrowser } from './lib/automation';
 import { navigate, pathToView, usePath, viewToPath } from './lib/router';
 import { accountIssues, can, type Account, type AppConfig, type AppMode, type Client, type Org, type Resource, type User, type Vault } from './lib/types';
 import { AccountModal } from './views/AccountModal';
@@ -11,7 +12,7 @@ import { AddAccountsModal } from './views/AddAccountsModal';
 import { AuditView } from './views/AuditView';
 import { ExportModal } from './views/ExportModal';
 import { GroupsView } from './views/GroupsView';
-import { ChangePasswordModal, ForcedPasswordChange, Login, Register } from './views/Auth';
+import { ChangePasswordModal, ForcedPasswordChange, Login, Register, UnsupportedBrowser } from './views/Auth';
 import { ClientModal } from './views/ClientModal';
 import { ImportView } from './views/ImportView';
 import { OrgSettingsView } from './views/OrgSettingsView';
@@ -36,6 +37,11 @@ type Session = { user: User; org: Org; mode: AppMode; idleMinutes: number };
 type AuthState = { status: 'loading' } | { status: 'out' } | ({ status: 'in' } & Session);
 
 export default function App() {
+  const [automated] = useState(isAutomatedBrowser);
+  return automated ? <UnsupportedBrowser /> : <Main />;
+}
+
+function Main() {
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
   const [config, setConfig] = useState<AppConfig | null>(null);
   const path = usePath();
@@ -115,6 +121,8 @@ function Workspace({ user, org, mode, idleMinutes, onLogout, onOrgChange }: {
   const isAdmin = user.role === 'admin';
 
   useIdle(idleMinutes, onLogout);
+  // Dentro de la app, lo que un script escriba o pulse se ignora (el login queda libre para los gestores de contraseñas)
+  useEffect(() => blockScriptedInput(), []);
 
   const checkUpdates = useCallback(() => {
     api<UpdatesInfo>('/api/system/updates').then(setUpdates).catch(() => {});

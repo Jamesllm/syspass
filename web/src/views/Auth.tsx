@@ -45,6 +45,15 @@ function usePublicOrg(slug: string, fixed: PublicOrg | null) {
   return org;
 }
 
+/** Navegadores manejados por automatización: SysPass es para personas. */
+export function UnsupportedBrowser() {
+  return (
+    <AuthLayout title="Navegador no compatible" text="SysPass no funciona en este navegador. Ábrelo en Chrome, Edge, Firefox o Safari como lo usas normalmente.">
+      {null}
+    </AuthLayout>
+  );
+}
+
 export function Login({ config, onLogin }: { config: AppConfig; onLogin: () => void }) {
   const single = config.mode === 'single';
   const { run, busy, error } = useAction();

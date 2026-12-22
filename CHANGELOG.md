@@ -2,6 +2,11 @@
 
 Cada versión publicada toma sus notas de este archivo. La app las muestra en el modal de novedades.
 
+## 1.5.2 — 2026-12-22
+
+### Cambios
+- Mejora de funcionalidad
+
 ## 1.5.1 — 2026-12-21
 
 ### Arreglos
