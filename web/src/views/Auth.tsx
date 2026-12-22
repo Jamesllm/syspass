@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Button, Field, FormError, Input, Logo, Modal, OrgMark, PasswordInput, ThemeToggle, useToast } from '../components';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { Button, Field, FormError, IconButton, Input, Logo, Modal, OrgMark, PasswordInput, ThemeToggle, useToast } from '../components';
 import { useAction } from '../hooks';
 import { api } from '../lib/api';
 import { applyAccent, rememberOrg, rememberedOrg, slugify } from '../lib/brand';
@@ -45,6 +46,32 @@ function usePublicOrg(slug: string, fixed: PublicOrg | null) {
   return org;
 }
 
+/** CAPTCHA del servidor: una imagen con un código que hay que escribir. Cada código vale un intento. */
+function useCaptcha() {
+  const [challenge, setChallenge] = useState<{ id: string; svg: string } | null>(null);
+  const [answer, setAnswer] = useState('');
+  const reload = useCallback(() => {
+    setAnswer('');
+    api<{ id: string; svg: string }>('/api/public/captcha').then(setChallenge).catch(() => setChallenge(null));
+  }, []);
+  useEffect(reload, [reload]);
+  const field = (
+    // Un div y no <label>: el texto debe nombrar al campo, no al botón de recargar
+    <div className="field">
+      <label htmlFor="captcha-answer">Código de la imagen</label>
+      <div className="captcha">
+        <span className="captcha-img">
+          {challenge && <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(challenge.svg)}`} alt="Código de verificación" width={180} height={60} draggable={false} />}
+        </span>
+        <IconButton icon={RefreshCw} label="Otra imagen" onClick={reload} />
+      </div>
+      <Input id="captcha-answer" mono required maxLength={10} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        placeholder="Escribe las letras de la imagen" value={answer} onChange={(e) => setAnswer(e.target.value)} />
+    </div>
+  );
+  return { body: { captchaId: challenge?.id, captcha: answer }, field, reload };
+}
+
 /** Navegadores manejados por automatización: SysPass es para personas. */
 export function UnsupportedBrowser() {
   return (
@@ -61,12 +88,13 @@ export function Login({ config, onLogin }: { config: AppConfig; onLogin: () => v
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const brand = usePublicOrg(single ? '' : org, single ? config.org : null);
+  const captcha = useCaptcha();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const body = single ? { username, password } : { org, username, password };
+    const body = single ? { username, password, ...captcha.body } : { org, username, password, ...captcha.body };
     const ok = await run(() => api('/api/auth/login', { body }));
-    if (ok) { if (!single) rememberOrg(org.trim().toLowerCase()); onLogin(); } else setPassword('');
+    if (ok) { if (!single) rememberOrg(org.trim().toLowerCase()); onLogin(); } else { setPassword(''); captcha.reload(); }
   }
 
   return (
@@ -89,6 +117,7 @@ export function Login({ config, onLogin }: { config: AppConfig; onLogin: () => v
         <Field label="Contraseña">
           <PasswordInput autoComplete="current-password" required value={password} onChange={setPassword} />
         </Field>
+        {captcha.field}
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" size="lg" block loading={busy} loadingText="Verificando…">Entrar</Button>
       </form>
@@ -106,6 +135,7 @@ export function Register({ onRegistered }: { onRegistered: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  const captcha = useCaptcha();
 
   useEffect(() => { if (!slugTouched) setSlug(slugify(orgName)); }, [orgName, slugTouched]);
 
@@ -123,8 +153,8 @@ export function Register({ onRegistered }: { onRegistered: () => void }) {
     e.preventDefault();
     if (password.length < 12) return setError('La contraseña debe tener al menos 12 caracteres');
     if (password !== repeat) return setError('Las contraseñas no coinciden');
-    const ok = await run(() => api('/api/auth/register', { body: { orgName, slug, name, username, password } }));
-    if (ok) { rememberOrg(slug); navigate('/'); onRegistered(); }
+    const ok = await run(() => api('/api/auth/register', { body: { orgName, slug, name, username, password, ...captcha.body } }));
+    if (ok) { rememberOrg(slug); navigate('/'); onRegistered(); } else captcha.reload();
   }
 
   return (
@@ -158,6 +188,7 @@ export function Register({ onRegistered }: { onRegistered: () => void }) {
         <Field label="Repite la contraseña">
           <PasswordInput required autoComplete="new-password" value={repeat} onChange={setRepeat} />
         </Field>
+        {captcha.field}
         <FormError>{error}</FormError>
         <Button type="submit" variant="primary" size="lg" block loading={busy} loadingText="Creando…" disabled={slugState?.ok === false}>
           Crear empresa

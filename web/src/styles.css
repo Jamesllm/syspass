@@ -148,7 +148,7 @@ p { margin: 0; }
 .input:disabled, .select:disabled { opacity: 0.6; }
 .input::placeholder, .textarea::placeholder { color: var(--ink-3); }
 .field { display: grid; gap: 6px; min-width: 0; }
-.field > span { font-size: 13px; color: var(--ink-2); }
+.field > span, .field > label { font-size: 13px; color: var(--ink-2); }
 .field .hint { font-size: 12px; color: var(--ink-3); }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .form-error { color: var(--neg); font-size: 13px; min-height: 20px; }
@@ -200,6 +200,10 @@ p { margin: 0; }
 .auth-card { width: 100%; max-width: 380px; display: grid; gap: 24px; }
 .auth-card h1 { font-size: 24px; line-height: 32px; font-weight: 500; margin: 0 0 4px; }
 .auth-card p { color: var(--ink-2); }
+.captcha { display: flex; align-items: center; gap: 8px; }
+/* Fondo claro fijo: el código se lee igual en tema claro u oscuro */
+.captcha-img { width: 180px; height: 60px; border-radius: 8px; background: #fff; border: 1px solid var(--line-2); overflow: hidden; display: block; }
+.captcha-img img { display: block; user-select: none; }
 .auth-foot { font-size: 12px; color: var(--ink-3) !important; }
 
 .logo { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }

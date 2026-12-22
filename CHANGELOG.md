@@ -2,7 +2,10 @@
 
 Cada versión publicada toma sus notas de este archivo. La app las muestra en el modal de novedades.
 
-## 1.5.2 — 2026-12-22
+## 1.5.3 — 2026-12-22
+
+### Nuevo
+- Código de verificación con imagen al entrar y al registrar una empresa (con botón para pedir otra imagen)
 
 ### Cambios
 - Mejora de funcionalidad

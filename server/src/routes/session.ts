@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.js';
+import { createCaptcha, verifyCaptcha } from '../captcha.js';
 import { COOKIE, HttpError, cookieOptions, requireUser } from '../auth.js';
 import { config } from '../config.js';
 import { DUMMY_HASH, hashPassword, newToken, sha256, verifyPassword } from '../crypto.js';
@@ -17,6 +18,8 @@ const Login = z.object({
   org: z.string().trim().toLowerCase().max(40).default(''),
   username: z.string().trim().min(1).max(80),
   password: z.string().min(1).max(200),
+  captchaId: z.string().max(64).optional(),
+  captcha: z.string().max(20).optional(),
 });
 const Register = z.object({
   orgName: z.string().trim().min(2, 'Escribe el nombre de la empresa').max(80),
@@ -24,6 +27,8 @@ const Register = z.object({
   name: z.string().trim().min(2, 'Escribe tu nombre').max(120),
   username: Username,
   password: Password,
+  captchaId: z.string().max(64).optional(),
+  captcha: z.string().max(20).optional(),
 });
 const ChangePw = z.object({ current: z.string().min(1).max(200), next: Password });
 
@@ -40,6 +45,7 @@ async function startSession(req: FastifyRequest, reply: FastifyReply, userId: st
 export async function sessionRoutes(app: FastifyInstance) {
   app.post('/api/auth/login', { config: { rateLimit: { max: 8, timeWindow: '5 minutes' } } }, async (req, reply) => {
     const body = Login.parse(req.body);
+    verifyCaptcha(body.captchaId, body.captcha);
     let orgSlug = body.org;
     if (config.mode === 'single') {
       const o = await singleOrg(config.singleOrg);
@@ -71,6 +77,7 @@ export async function sessionRoutes(app: FastifyInstance) {
   app.post('/api/auth/register', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     if (config.mode === 'single') throw new HttpError(403, 'El registro de empresas está desactivado en esta instalación');
     const body = Register.parse(req.body);
+    verifyCaptcha(body.captchaId, body.captcha);
     if (isReserved(body.slug)) throw new HttpError(409, 'Ese código está reservado, elige otro', 'slug');
     const [taken] = await q('select 1 from orgs where lower(slug) = $1', [body.slug]);
     if (taken) throw new HttpError(409, 'Ese código ya está en uso, elige otro', 'slug');
@@ -117,6 +124,12 @@ export async function sessionRoutes(app: FastifyInstance) {
   });
 
   /* ── Públicas: modo de la instalación, marca de una empresa (login) y disponibilidad de código (registro) ── */
+
+  /** Desafío CAPTCHA para el login y el registro */
+  app.get('/api/public/captcha', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    return createCaptcha();
+  });
 
   /** Lo que el login necesita saber antes de iniciar sesión */
   app.get('/api/public/config', async () => {
